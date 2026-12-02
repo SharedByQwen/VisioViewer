@@ -3299,13 +3299,13 @@ if (typeof module !== 'undefined' && module.exports) {
     const entry = { time: new Date().toISOString(), level, message: String(message), detail: detail == null ? "" : (detail instanceof Error ? (detail.stack || detail.message) : (typeof detail === "string" ? detail : JSON.stringify(detail))) };
     diagnosticEntries.push(entry);
     if (diagnosticEntries.length > 2000) diagnosticEntries.shift();
-    if (logOutput) logOutput.textContent = diagnosticEntries.map(x => "[" + x.time + "] " + x.level.toUpperCase() + " " + x.message + (x.detail ? "\\n" + x.detail : "")).join("\\n\\n");
+    if (logOutput) logOutput.textContent = diagnosticEntries.map(x => "[" + x.time + "] " + x.level.toUpperCase() + " " + x.message + (x.detail ? "\n" + x.detail : "")).join("\n\n");
     if (level === "error") console.error("[VisioViewer]", message, detail || "");
     else if (level === "warn") console.warn("[VisioViewer]", message, detail || "");
     else console.info("[VisioViewer]", message, detail || "");
   }
   function exportDiagnostics() {
-    const text = "Visio Viewer diagnostic log\\nGenerated: " + new Date().toISOString() + "\\nUser agent: " + navigator.userAgent + "\\nURL: " + location.href + "\\n\\n" + diagnosticEntries.map(x => "[" + x.time + "] " + x.level.toUpperCase() + " " + x.message + (x.detail ? "\\n" + x.detail : "")).join("\\n\\n");
+    const text = "Visio Viewer diagnostic log\nGenerated: " + new Date().toISOString() + "\nUser agent: " + navigator.userAgent + "\nURL: " + location.href + "\n\n" + diagnosticEntries.map(x => "[" + x.time + "] " + x.level.toUpperCase() + " " + x.message + (x.detail ? "\n" + x.detail : "")).join("\n\n");
     const blob = new Blob([text], {type:"text/plain;charset=utf-8"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = "visio-viewer-log-" + new Date().toISOString().replace(/[:.]/g,"-") + ".txt"; a.click();
@@ -3448,7 +3448,7 @@ if (typeof module !== 'undefined' && module.exports) {
     } catch (e) {
       if (generation !== loadGeneration) return;
       setLoading(false);
-      console.error("Conversion error:", e);
+      diagnostic("error","خطا هنگام تبدیل فایل",e);
       showError("Failed to parse file: " + (e.message || e));
     }
   }
@@ -3464,7 +3464,7 @@ if (typeof module !== 'undefined' && module.exports) {
       updatePageControls();
       applyTransform();
     } catch (e) {
-      console.error("Render error:", e);
+      diagnostic("error","خطا هنگام رندر صفحه " + idx,e);
       showError("Failed to render page: " + e.message);
     }
   }
