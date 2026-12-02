@@ -1729,7 +1729,7 @@ class VisioConverter {
         
         // Opacity
         const fillTrans = this.getCellFloat(shape, "FillForegndTrans");
-        const fillOpacity = fillTrans > 0 ? (fillTrans > 1 ? 1.0 - fillTrans / 100.0 : 1.0 - fillTrans) : 1.0;
+        let fillOpacity = fillTrans > 0 ? (fillTrans > 1 ? 1.0 - fillTrans / 100.0 : 1.0 - fillTrans) : 1.0;
         
         const lineTrans = this.getCellFloat(shape, "LineColorTrans");
         const strokeOpacity = lineTrans > 0 ? (lineTrans > 1 ? 1.0 - lineTrans / 100.0 : 1.0 - lineTrans) : 1.0;
