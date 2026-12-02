@@ -51,6 +51,8 @@ function colorFrom(shape,sectionName,cellName,fallback){var sections=direct(shap
 function getText(shape){var t=direct(shape,"Text")[0];return t?t.textContent.replace(/\r/g,"").trim():"";}
 function addShape(svg,shape,pageHeight){
  var wv=cell(shape,"Width",1),hv=cell(shape,"Height",1);if(wv<=0||hv<=0||wv>10000||hv>10000)return;
+ var oneD=attr(shape,"OneD")==="1"||cell(shape,"OneD",0)===1;
+ if(oneD){var bx=cell(shape,"BeginX",NaN),by=cell(shape,"BeginY",NaN),ex=cell(shape,"EndX",NaN),ey=cell(shape,"EndY",NaN);if([bx,by,ex,ey].every(Number.isFinite)){var lineColor=colorFrom(shape,"Line","LineColor","#344054");var lineWidth=Math.max(.7,cell(shape,"LineWeight",.012)*96);svg.appendChild(svgEl("line",{x1:inch(bx),y1:inch(pageHeight-by),x2:inch(ex),y2:inch(pageHeight-ey),stroke:lineColor,"stroke-width":lineWidth,"stroke-linecap":"round"}));var label=getText(shape);if(label){var tx=svgEl("text",{x:inch((bx+ex)/2),y:inch(pageHeight-(by+ey)/2)-5,"text-anchor":"middle","font-size":12,fill:"#202939","font-family":"Arial,Tahoma,sans-serif"});tx.textContent=label;svg.appendChild(tx);}return;}}
  var px=cell(shape,"PinX",wv/2),py=cell(shape,"PinY",hv/2),lx=cell(shape,"LocPinX",wv/2),ly=cell(shape,"LocPinY",hv/2);
  var left=inch(px-lx),top=inch(pageHeight-py-(hv-ly)),w=inch(wv),h=inch(hv),angle=cell(shape,"Angle",0)*180/Math.PI;
  var fill=colorFrom(shape,"Fill","FillForegnd","#ffffff"),stroke=colorFrom(shape,"Line","LineColor","#344054"),sw=Math.max(.7,cell(shape,"LineWeight",.012)*96);
@@ -61,7 +63,7 @@ function addShape(svg,shape,pageHeight){
  var text=getText(shape);if(text){var lines=text.split(/\n/).slice(0,20),font=Math.max(8,Math.min(18,cell(shape,"CharSize",.12)*96));var txt=svgEl("text",{x:0,y:0,"text-anchor":"middle","dominant-baseline":"middle","font-size":font,fill:"#202939","font-family":"Arial,Tahoma,sans-serif","direction":"rtl","unicode-bidi":"plaintext"});var lineHeight=font*1.25,start=-(lines.length-1)*lineHeight/2;lines.forEach(function(line,i){var span=svgEl("tspan",{x:0,dy:i===0?start:lineHeight});span.textContent=line;txt.appendChild(span);});group.appendChild(txt);}
  svg.appendChild(group);
 }
-function getPageShapes(doc){var containers=all(doc,"Shapes");return containers.length?direct(containers[0],"Shape"):[];}
+function getPageShapes(doc){var containers=all(doc,"Shapes");if(!containers.length)return[];var result=[];function visit(container){direct(container,"Shape").forEach(function(shape){result.push(shape);var nested=direct(shape,"Shapes");nested.forEach(visit);});}visit(containers[0]);return result;}
 async function loadVsdx(file){
  clearViewer();status.textContent="در حال خواندن فایل…";
  if(typeof JSZip==="undefined")throw new Error("کتابخانه JSZip بارگذاری نشده؛ اتصال اینترنت را بررسی کنید.");
@@ -70,11 +72,11 @@ async function loadVsdx(file){
  else{
   var listDoc=xml(await listFile.async("text"),listPath),relPath="visio/pages/_rels/pages.xml.rels",relFile=zip.file(relPath);
   if(!relFile)throw new Error("فایل ارتباط صفحات پیدا نشد: "+relPath);
-  var relDoc=xml(await relFile.async("text"),relPath),rels=new Map(all(relDoc,"Relationship").map(function(r){return[attr(r,"Id"),attr(r,"Target")];}));
+  var relDoc=xml(await relFile.async("text"),relPath),rels=new Map(all(relDoc,"Relationship").filter(function(r){return attr(r,"TargetMode")!=="External";}).map(function(r){return[attr(r,"Id"),attr(r,"Target")];}));
   pages=[];var pageNodes=all(listDoc,"Page");
   for(var i=0;i<pageNodes.length;i++){var p=pageNodes[i],rid=relationshipId(p),target=rels.get(rid);if(!target)continue;var path=resolvePath(listPath,target),pf=zip.file(path);if(!pf){console.warn("Missing page XML:",path);continue;}var doc=xml(await pf.async("text"),path),sheet=all(doc,"PageSheet")[0];pages.push({name:attr(p,"NameU")||attr(p,"Name")||("Page "+(i+1)),path:path,doc:doc,width:sheet?cell(sheet,"PageWidth",11):11,height:sheet?cell(sheet,"PageHeight",8.5):8.5});}
  }
- if(!pages.length)throw new Error("هیچ صفحه‌ای از فایل استخراج نشد. ساختار فایل یا Relationshipهای صفحات قابل شناسایی نیستند.");
+ if(!pages.length)throw new Error("هیچ صفحه‌ای از فایل استخراج نشد. فایل pages.xml خوانده شد، اما هیچ Relationship معتبر و قابل‌دسترسی برای صفحات پیدا نشد. لطفاً سالم بودن فایل VSDX را بررسی کنید.");
  pageSelect.innerHTML="";pages.forEach(function(p,i){var o=document.createElement("option");o.value=i;o.textContent=p.name;pageSelect.appendChild(o);});
  pageSelect.disabled=false;["minus","plus","fit","actual"].forEach(function(id){$(id).disabled=false;});$("empty").style.display="none";render(0);fit();status.textContent=file.name+" — "+pages.length+" صفحه";
 }
