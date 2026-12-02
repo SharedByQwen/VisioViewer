@@ -1,91 +1,103 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Visio Viewer</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" onerror="this.onerror=null;var fallback=document.createElement('script');fallback.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';document.head.appendChild(fallback);"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نمایشگر فایل‌های Visio</title>
+  <link rel="stylesheet" href="viewer.css">
+
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font:14px Tahoma,Arial,sans-serif}
-header{height:58px;background:#172033;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 20px}
-header strong{font-size:17px}header span{font-size:12px;color:#cbd5e1}
-.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#fff;border-bottom:1px solid #d9dee8}
-button,.file-label,select{font:inherit;border:1px solid #d9dee8;border-radius:7px;background:#fff;padding:9px 12px;color:#172033}
-button,.file-label{cursor:pointer}button:hover{background:#f1f5f9}.file-label{background:#2563eb;border-color:#2563eb;color:white}
-input[type=file]{display:none}select:disabled,button:disabled{opacity:.5;cursor:not-allowed}
-#status{margin-inline-start:auto;color:#667085;font-size:12px;direction:ltr}
-#workspace{height:calc(100vh - 112px);overflow:auto;padding:22px;display:flex;align-items:flex-start;justify-content:center}
-#canvas{flex:none;background:#fff;box-shadow:0 3px 18px #10182820;transform-origin:top center}
-#canvas svg{display:block;background:white}#empty{margin:auto;text-align:center;color:#667085;line-height:2.2}
-#empty b{display:block;font-size:22px;color:#172033}
-#notice{position:fixed;bottom:10px;left:12px;max-width:min(620px,90vw);font-size:11px;color:#667085;background:#ffffffdf;padding:7px 10px;border-radius:6px;pointer-events:none}
-@media(max-width:600px){header{padding:0 12px}.toolbar{gap:6px;padding:8px}#workspace{padding:10px;height:calc(100vh - 150px)}#status{width:100%;margin:0}}
-</style></head>
+html,body{direction:rtl;font-family:Tahoma,Arial,sans-serif}
+.toolbar{direction:rtl}
+.toolbar-left{direction:rtl}
+.toolbar-center,.toolbar-right{direction:ltr}
+.welcome-box{direction:rtl}
+.error-box{direction:rtl;text-align:right}
+.loading-overlay{direction:rtl}
+</style>
+</head>
 <body>
-<header><strong>Visio Viewer</strong><span>نمایشگر محلی فایل‌های VSDX</span></header>
-<div class="toolbar">
-<label class="file-label">باز کردن فایل VSDX<input id="file" type="file" accept=".vsdx"></label>
-<select id="pages" disabled aria-label="انتخاب صفحه"><option>صفحه</option></select>
-<button id="minus" disabled>−</button><button id="plus" disabled>+</button>
-<button id="fit" disabled>متناسب با صفحه</button><button id="actual" disabled>۱۰۰٪</button>
-<span id="zoom">100%</span><span id="status">فایلی انتخاب نشده</span>
-</div>
-<main id="workspace"><div id="empty"><b>Visio Viewer</b>یک فایل ‎.vsdx‎ انتخاب کنید تا صفحات آن نمایش داده شوند.</div><div id="canvas"></div></main>
-<div id="notice">پردازش فایل داخل مرورگر انجام می‌شود؛ فایل به سرور ارسال نمی‌شود. برای بارگذاری کتابخانه ZIP به اینترنت نیاز است.</div>
-<script>
-(function(){
-"use strict";
-var $=function(id){return document.getElementById(id);};
-var fileInput=$("file"),pageSelect=$("pages"),canvas=$("canvas"),workspace=$("workspace"),status=$("status");
-var R_NS="http://schemas.openxmlformats.org/officeDocument/2006/relationships",SVG_NS="http://www.w3.org/2000/svg";
-var pages=[],zoom=1,pageSize={w:816,h:624};
-function xml(text,label){var doc=new DOMParser().parseFromString(text,"application/xml");if(doc.getElementsByTagName("parsererror").length)throw new Error("XML نامعتبر در "+label);return doc;}
-function all(node,name){return Array.prototype.slice.call(node.getElementsByTagNameNS("*",name));}
-function direct(node,name){return Array.prototype.filter.call(node.children||[],function(n){return n.localName===name;});}
-function attr(node,name){return node&&node.getAttribute(name)||"";}
-function cell(node,name,fallback){if(fallback===undefined)fallback=0;var c=direct(node,"Cell").filter(function(x){return attr(x,"N")===name;})[0];if(!c)return fallback;var v=Number(attr(c,"V"));return Number.isFinite(v)?v:fallback;}
-function resolvePath(baseFile,target){target=decodeURIComponent(target||"").replace(/\\/g,"/");if(target.charAt(0)==="/")return target.replace(/^\/+/,"");var parts=baseFile.split("/");parts.pop();target.split("/").forEach(function(part){if(!part||part===".")return;if(part==="..")parts.pop();else parts.push(part);});return parts.join("/");}
-function relationshipId(node){return node.getAttributeNS(R_NS,"id")||node.getAttribute("r:id")||"";}
-function svgEl(tag,attrs){var el=document.createElementNS(SVG_NS,tag);Object.keys(attrs||{}).forEach(function(k){el.setAttribute(k,String(attrs[k]));});return el;}
-function inch(v){return v*96;}
-function colorFrom(shape,sectionName,cellName,fallback){var sections=direct(shape,"Section");for(var i=0;i<sections.length;i++){if(attr(sections[i],"N")!==sectionName)continue;var row=direct(sections[i],"Row")[0];var c=row&&direct(row,"Cell").filter(function(x){return attr(x,"N")===cellName;})[0];if(c&&attr(c,"V"))return attr(c,"V");}return fallback;}
-function getText(shape){var t=direct(shape,"Text")[0];return t?t.textContent.replace(/\r/g,"").trim():"";}
-function addShape(svg,shape,pageHeight){
- var wv=cell(shape,"Width",1),hv=cell(shape,"Height",1);if(wv<=0||hv<=0||wv>10000||hv>10000)return;
- var oneD=attr(shape,"OneD")==="1"||cell(shape,"OneD",0)===1;
- if(oneD){var bx=cell(shape,"BeginX",NaN),by=cell(shape,"BeginY",NaN),ex=cell(shape,"EndX",NaN),ey=cell(shape,"EndY",NaN);if([bx,by,ex,ey].every(Number.isFinite)){var lineColor=colorFrom(shape,"Line","LineColor","#344054");var lineWidth=Math.max(.7,cell(shape,"LineWeight",.012)*96);svg.appendChild(svgEl("line",{x1:inch(bx),y1:inch(pageHeight-by),x2:inch(ex),y2:inch(pageHeight-ey),stroke:lineColor,"stroke-width":lineWidth,"stroke-linecap":"round"}));var label=getText(shape);if(label){var tx=svgEl("text",{x:inch((bx+ex)/2),y:inch(pageHeight-(by+ey)/2)-5,"text-anchor":"middle","font-size":12,fill:"#202939","font-family":"Arial,Tahoma,sans-serif"});tx.textContent=label;svg.appendChild(tx);}return;}}
- var px=cell(shape,"PinX",wv/2),py=cell(shape,"PinY",hv/2),lx=cell(shape,"LocPinX",wv/2),ly=cell(shape,"LocPinY",hv/2);
- var left=inch(px-lx),top=inch(pageHeight-py-(hv-ly)),w=inch(wv),h=inch(hv),angle=cell(shape,"Angle",0)*180/Math.PI;
- var fill=colorFrom(shape,"Fill","FillForegnd","#ffffff"),stroke=colorFrom(shape,"Line","LineColor","#344054"),sw=Math.max(.7,cell(shape,"LineWeight",.012)*96);
- var group=svgEl("g",{transform:"translate("+(left+w/2)+" "+(top+h/2)+") rotate("+(-angle)+")"});
- var geom=direct(shape,"Section").filter(function(s){return attr(s,"N")==="Geometry";})[0],drawn=false;
- if(geom){var rows=direct(geom,"Row"),d="",pen=false;rows.forEach(function(row){var t=attr(row,"T"),x=cell(row,"X",0),y=cell(row,"Y",0);if(t==="MoveTo"){d+="M "+inch(x-wv/2)+" "+inch(hv/2-y)+" ";pen=true;}else if(t==="LineTo"&&pen)d+="L "+inch(x-wv/2)+" "+inch(hv/2-y)+" ";else if(t==="RelMoveTo"){d+="m "+inch(x)+" "+(-inch(y))+" ";pen=true;}else if(t==="RelLineTo"&&pen)d+="l "+inch(x)+" "+(-inch(y))+" ";else if(t==="Close")d+="Z ";});if(d.trim()){group.appendChild(svgEl("path",{d:d,fill:cell(geom,"NoFill",0)?"none":fill,stroke:cell(geom,"NoLine",0)?"none":stroke,"stroke-width":sw,"stroke-linejoin":"round"}));drawn=true;}}
- if(!drawn){group.appendChild(svgEl("rect",{x:-w/2,y:-h/2,width:w,height:h,rx:Math.min(4,h/12),fill:fill,stroke:stroke,"stroke-width":sw}));}
- var text=getText(shape);if(text){var lines=text.split(/\n/).slice(0,20),font=Math.max(8,Math.min(18,cell(shape,"CharSize",.12)*96));var txt=svgEl("text",{x:0,y:0,"text-anchor":"middle","dominant-baseline":"middle","font-size":font,fill:"#202939","font-family":"Arial,Tahoma,sans-serif","direction":"rtl","unicode-bidi":"plaintext"});var lineHeight=font*1.25,start=-(lines.length-1)*lineHeight/2;lines.forEach(function(line,i){var span=svgEl("tspan",{x:0,dy:i===0?start:lineHeight});span.textContent=line;txt.appendChild(span);});group.appendChild(txt);}
- svg.appendChild(group);
-}
-function getPageShapes(doc){var containers=all(doc,"Shapes");if(!containers.length)return[];var result=[];function visit(container){direct(container,"Shape").forEach(function(shape){result.push(shape);var nested=direct(shape,"Shapes");nested.forEach(visit);});}visit(containers[0]);return result;}
-async function loadVsdx(file){
- clearViewer();status.textContent="در حال خواندن فایل…";
- if(typeof JSZip==="undefined")throw new Error("کتابخانه JSZip بارگذاری نشده؛ اتصال اینترنت را بررسی کنید.");
- var zip=await JSZip.loadAsync(file),listPath="visio/pages/pages.xml",listFile=zip.file(listPath);
- if(!listFile){var candidates=Object.keys(zip.files).filter(function(p){return /^visio\/pages\/page[^/]*\.xml$/i.test(p);});if(!candidates.length)throw new Error("فایل pages.xml یا فایل صفحه‌ای در مسیر visio/pages پیدا نشد؛ ممکن است فایل VSDX استاندارد نباشد.");pages=candidates.map(function(path,i){return{name:"Page "+(i+1),path:path,doc:null,width:11,height:8.5};});}
- else{
-  var listDoc=xml(await listFile.async("text"),listPath),relPath="visio/pages/_rels/pages.xml.rels",relFile=zip.file(relPath);
-  if(!relFile)throw new Error("فایل ارتباط صفحات پیدا نشد: "+relPath);
-  var relDoc=xml(await relFile.async("text"),relPath),rels=new Map(all(relDoc,"Relationship").filter(function(r){return attr(r,"TargetMode")!=="External";}).map(function(r){return[attr(r,"Id"),attr(r,"Target")];}));
-  pages=[];var pageNodes=all(listDoc,"Page");
-  for(var i=0;i<pageNodes.length;i++){var p=pageNodes[i],rid=relationshipId(p),target=rels.get(rid);if(!target)continue;var path=resolvePath(listPath,target),pf=zip.file(path);if(!pf){console.warn("Missing page XML:",path);continue;}var doc=xml(await pf.async("text"),path),sheet=all(doc,"PageSheet")[0];pages.push({name:attr(p,"NameU")||attr(p,"Name")||("Page "+(i+1)),path:path,doc:doc,width:sheet?cell(sheet,"PageWidth",11):11,height:sheet?cell(sheet,"PageHeight",8.5):8.5});}
- }
- if(!pages.length)throw new Error("هیچ صفحه‌ای از فایل استخراج نشد. فایل pages.xml خوانده شد، اما هیچ Relationship معتبر و قابل‌دسترسی برای صفحات پیدا نشد. لطفاً سالم بودن فایل VSDX را بررسی کنید.");
- pageSelect.innerHTML="";pages.forEach(function(p,i){var o=document.createElement("option");o.value=i;o.textContent=p.name;pageSelect.appendChild(o);});
- pageSelect.disabled=false;["minus","plus","fit","actual"].forEach(function(id){$(id).disabled=false;});$("empty").style.display="none";render(0);fit();status.textContent=file.name+" — "+pages.length+" صفحه";
-}
-function clearViewer(){pages=[];canvas.innerHTML="";pageSelect.innerHTML="<option>صفحه</option>";pageSelect.disabled=true;["minus","plus","fit","actual"].forEach(function(id){$(id).disabled=true;});$("empty").style.display="block";zoom=1;}
-function render(index){var p=pages[index];if(!p)return;var width=inch(p.width),height=inch(p.height);pageSize={w:width,h:height};var svg=svgEl("svg",{xmlns:SVG_NS,width:width,height:height,viewBox:"0 0 "+width+" "+height,role:"img","aria-label":p.name});svg.appendChild(svgEl("rect",{x:0,y:0,width:width,height:height,fill:"#fff"}));var shapes=p.doc?getPageShapes(p.doc):[];shapes.forEach(function(s){addShape(svg,s,p.height);});canvas.replaceChildren(svg);updateZoom();status.textContent=p.name+" — "+shapes.length+" شکل";}
-function updateZoom(){var svg=canvas.querySelector("svg");if(!svg)return;svg.style.width=(pageSize.w*zoom)+"px";svg.style.height=(pageSize.h*zoom)+"px";$("zoom").textContent=Math.round(zoom*100)+"%";}
-function fit(){if(!pageSize.w)return;zoom=Math.min((workspace.clientWidth-48)/pageSize.w,(workspace.clientHeight-48)/pageSize.h,1);zoom=Math.max(.08,zoom);updateZoom();}
-fileInput.addEventListener("change",async function(e){var f=e.target.files&&e.target.files[0];if(!f)return;try{await loadVsdx(f);}catch(err){console.error(err);clearViewer();status.textContent="خطا";alert("باز کردن فایل ناموفق بود:\n"+err.message);}});
-pageSelect.addEventListener("change",function(){render(Number(pageSelect.value));fit();});
-$("plus").onclick=function(){zoom=Math.min(zoom*1.2,5);updateZoom();};$("minus").onclick=function(){zoom=Math.max(zoom/1.2,.08);updateZoom();};$("fit").onclick=fit;$("actual").onclick=function(){zoom=1;updateZoom();};window.addEventListener("resize",function(){if(pages.length)fit();});
-})();
-</script></body></html>
+  <!-- Loading overlay -->
+  <div id="loading" class="loading-overlay hidden">
+    <div class="spinner"></div>
+    <p class="loading-text" data-i18n="loading">Loading viewer…</p>
+    <p class="loading-sub" id="loading-status"></p>
+  </div>
+
+  <!-- Welcome screen -->
+  <div id="welcome" class="welcome-screen">
+    <div class="welcome-box">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#4472C4" stroke-width="1.5">
+        <rect x="3" y="3" width="18" height="18" rx="2"/>
+        <path d="M3 9h18M9 3v18"/>
+      </svg>
+      <h2 data-i18n="welcomeTitle">Visio Viewer</h2>
+      <p data-i18n="welcomeText">Drag a .vsdx file here or click to open</p>
+      <button id="welcome-open" data-i18n="welcomeOpen" style="margin-top:12px;padding:8px 24px;background:#4472C4;color:white;border:none;border-radius:4px;cursor:pointer;font-size:14px">Open file…</button>
+    </div>
+  </div>
+
+  <!-- Error overlay -->
+  <div id="error-overlay" class="error-overlay hidden">
+    <div class="error-box">
+      <h2 data-i18n="errorTitle">⚠️ Error</h2>
+      <p id="error-message"></p>
+      <button id="dismiss-error" data-i18n="dismiss">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <svg class="logo" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2"/>
+        <path d="M3 9h18M9 3v18"/>
+      </svg>
+      <span class="title" id="file-title">نمایشگر Visio</span>
+    </div>
+    <div class="toolbar-center">
+      <button id="prev-page" title="صفحه قبل" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M10.5 2.5L5 8l5.5 5.5"/></svg>
+      </button>
+      <span id="page-info">صفحه‌ای باز نشده</span>
+      <button id="next-page" title="صفحه بعد" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 2.5L11 8l-5.5 5.5"/></svg>
+      </button>
+    </div>
+    <div class="toolbar-right">
+      <button id="zoom-in" title="بزرگ‌نمایی">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M7 3v4H3v2h4v4h2V9h4V7H9V3z"/></svg>
+      </button>
+      <span id="zoom-level">100%</span>
+      <button id="zoom-out" title="کوچک‌نمایی">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 7h10v2H3z"/></svg>
+      </button>
+      <button id="zoom-fit" title="متناسب با صفحه">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h4v2H4v2H2zm8 0h4v4h-2V4h-2zm-8 8h2v2h2v2H2zm10 2v-2h2v4h-4v-2z"/></svg>
+      </button>
+      <div class="separator"></div>
+      <label class="file-input-label" title="باز کردن فایل VSDX">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h5l2 2h5v10H2zm2 2v8h8V6H8.5L6.5 4z"/></svg>
+        <input type="file" id="file-input" accept=".vsdx" hidden>
+      </label>
+      <button id="open-url" title="باز کردن از نشانی اینترنتی">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 100 14A7 7 0 008 1zM6.5 3.5C5.2 5 4.5 6.5 4.5 8s.7 3 2 4.5c-.3 0-.6.03-.9.03A5.5 5.5 0 012.5 8a5.5 5.5 0 013.1-4.97c.3 0 .6.03.9.03zM8 2.5c-1.5 1.5-2.3 3.2-2.3 5.5S6.5 12 8 13.5c1.5-1.5 2.3-3.2 2.3-5.5S9.5 4 8 2.5zm2.4 1c1.9 1 3.1 2.9 3.1 4.97a5.5 5.5 0 01-3.1 4.97c1.3-1.5 2-3 2-4.5s-.7-3-2-4.44z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- SVG viewport -->
+  <div id="viewport" class="viewport">
+    <div id="svg-container" class="svg-container"></div>
+    <!-- Drop zone -->
+    <div id="drop-zone" class="drop-zone hidden">
+      <p data-i18n="dropHere">Drop .vsdx file here</p>
+    </div>
+  </div>
+
+  <!-- All dependencies are bundled locally; no CDN or installation required. -->
+  <script src="jszip.min.js"></script>
+  <script src="libvisio.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>
