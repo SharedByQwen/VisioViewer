@@ -207,6 +207,10 @@ body {
 .file-prompt-btn:hover { background: #74c7ec; }
 .file-prompt-hint { font-size: 0.85rem; color: #888; }
 
+/* Diagnostics panel */
+#log-panel{position:fixed;inset:8% 8%;z-index:2000;background:var(--bg);color:var(--fg);border:1px solid var(--toolbar-border);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.35);display:none;flex-direction:column;direction:rtl;padding:14px;gap:10px}
+#log-panel.open{display:flex}#log-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px}#log-panel pre{direction:ltr;text-align:left;white-space:pre-wrap;overflow:auto;flex:1;background:var(--viewport-bg);padding:10px;border-radius:6px;font:12px/1.5 Consolas,monospace}
+#log-panel button{padding:7px 12px;border:1px solid var(--toolbar-border);border-radius:6px;background:var(--toolbar-bg);color:var(--fg);cursor:pointer}
 /* Welcome screen */
 .welcome-screen {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0;
@@ -297,11 +301,18 @@ html,body{direction:rtl;font-family:Tahoma,Arial,sans-serif}
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h5l2 2h5v10H2zm2 2v8h8V6H8.5L6.5 4z"/></svg>
         <input type="file" id="file-input" accept=".vsdx" hidden>
       </label>
+      <button id="show-logs" title="مشاهده و دریافت گزارش خطاها" aria-label="گزارش خطاها" style="font-size:17px">☷</button>
       <button id="open-url" title="باز کردن از نشانی اینترنتی">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 100 14A7 7 0 008 1zM6.5 3.5C5.2 5 4.5 6.5 4.5 8s.7 3 2 4.5c-.3 0-.6.03-.9.03A5.5 5.5 0 012.5 8a5.5 5.5 0 013.1-4.97c.3 0 .6.03.9.03zM8 2.5c-1.5 1.5-2.3 3.2-2.3 5.5S6.5 12 8 13.5c1.5-1.5 2.3-3.2 2.3-5.5S9.5 4 8 2.5zm2.4 1c1.9 1 3.1 2.9 3.1 4.97a5.5 5.5 0 01-3.1 4.97c1.3-1.5 2-3 2-4.5s-.7-3-2-4.44z"/></svg>
       </button>
     </div>
   </div>
+
+  <section id="log-panel" aria-label="گزارش عیب‌یابی">
+    <header><strong>گزارش عیب‌یابی Visio Viewer</strong><div><button id="download-logs">دانلود گزارش</button><button id="copy-logs">کپی گزارش</button><button id="clear-logs">پاک‌کردن</button><button id="close-logs">بستن</button></div></header>
+    <p style="font-size:12px;color:#888">گزارش فقط در همین مرورگر نگهداری می‌شود و فایل VSDX یا محتوای آن ارسال نمی‌شود.</p>
+    <pre id="log-output"></pre>
+  </section>
 
   <!-- SVG viewport -->
   <div id="viewport" class="viewport">
@@ -3281,6 +3292,34 @@ if (typeof module !== 'undefined' && module.exports) {
 (function () {
   "use strict";
 
+  // Diagnostics: keep a local, exportable record of errors and processing stages.
+  const diagnosticEntries = [];
+  const logOutput = document.getElementById("log-output");
+  function diagnostic(level, message, detail) {
+    const entry = { time: new Date().toISOString(), level, message: String(message), detail: detail == null ? "" : (detail instanceof Error ? (detail.stack || detail.message) : (typeof detail === "string" ? detail : JSON.stringify(detail))) };
+    diagnosticEntries.push(entry);
+    if (diagnosticEntries.length > 2000) diagnosticEntries.shift();
+    if (logOutput) logOutput.textContent = diagnosticEntries.map(x => "[" + x.time + "] " + x.level.toUpperCase() + " " + x.message + (x.detail ? "\\n" + x.detail : "")).join("\\n\\n");
+    if (level === "error") console.error("[VisioViewer]", message, detail || "");
+    else if (level === "warn") console.warn("[VisioViewer]", message, detail || "");
+    else console.info("[VisioViewer]", message, detail || "");
+  }
+  function exportDiagnostics() {
+    const text = "Visio Viewer diagnostic log\\nGenerated: " + new Date().toISOString() + "\\nUser agent: " + navigator.userAgent + "\\nURL: " + location.href + "\\n\\n" + diagnosticEntries.map(x => "[" + x.time + "] " + x.level.toUpperCase() + " " + x.message + (x.detail ? "\\n" + x.detail : "")).join("\\n\\n");
+    const blob = new Blob([text], {type:"text/plain;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "visio-viewer-log-" + new Date().toISOString().replace(/[:.]/g,"-") + ".txt"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  document.getElementById("show-logs").addEventListener("click", () => document.getElementById("log-panel").classList.add("open"));
+  document.getElementById("close-logs").addEventListener("click", () => document.getElementById("log-panel").classList.remove("open"));
+  document.getElementById("download-logs").addEventListener("click", exportDiagnostics);
+  document.getElementById("copy-logs").addEventListener("click", async () => { try { await navigator.clipboard.writeText(logOutput.textContent); diagnostic("info","گزارش در کلیپ‌بورد کپی شد"); } catch(e) { diagnostic("error","کپی گزارش ناموفق بود",e); } });
+  document.getElementById("clear-logs").addEventListener("click", () => { diagnosticEntries.length = 0; logOutput.textContent = ""; diagnostic("info","گزارش پاک شد"); });
+  window.addEventListener("error", e => diagnostic("error","خطای JavaScript", {message:e.message, source:e.filename, line:e.lineno, column:e.colno, stack:e.error?.stack}));
+  window.addEventListener("unhandledrejection", e => diagnostic("error","Promise ردشده بدون مدیریت", e.reason));
+  diagnostic("info","برنامه راه‌اندازی شد",{userAgent:navigator.userAgent, jsZip:typeof JSZip, converter:typeof VisioConverter});
+
   // State
   let converter = null;
   let loadGeneration = 0;
@@ -3356,7 +3395,7 @@ if (typeof module !== 'undefined' && module.exports) {
     errorOverlay.classList.add("hidden");
   });
 
-  function beginLoad() {
+  function beginLoad() {\n    diagnostic("info","شروع بارگذاری فایل");
     errorOverlay.classList.add("hidden");
     document.querySelectorAll(".file-prompt-overlay").forEach(el => el.remove());
     if (welcome) welcome.classList.add("hidden");
@@ -3368,7 +3407,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const generation = beginLoad();
     try {
       if (!/\.vsdx$/i.test(file.name)) throw new Error("Please select a .vsdx file.");
-      const buffer = await file.arrayBuffer();
+      diagnostic("info","خواندن فایل به صورت ArrayBuffer");\n      const buffer = await file.arrayBuffer();\n      diagnostic("info","فایل خوانده شد",{bytes:buffer.byteLength});
       if (generation !== loadGeneration) return;
       await convertFile(buffer, file.name, generation);
     } catch (e) {
@@ -3384,21 +3423,21 @@ if (typeof module !== 'undefined' && module.exports) {
     setLoading(true, msg("parsing"));
     try {
       // Create new converter instance
-      const candidate = new VisioConverter();
+      diagnostic("info","ساخت نمونه مبدل");\n      const candidate = new VisioConverter();
       
       // Load and parse the VSDX file
-      await candidate.loadFromArrayBuffer(arrayBuffer);
+      diagnostic("info","شروع تجزیه ساختار VSDX",{bytes:arrayBuffer.byteLength,filename});\n      await candidate.loadFromArrayBuffer(arrayBuffer);\n      diagnostic("info","تجزیه VSDX تمام شد");
       if (generation !== loadGeneration) return;
       
-      const pages = candidate.getPages();
+      const pages = candidate.getPages();\n      diagnostic("info","صفحات استخراج‌شده",{count:pages.length,pages:pages.map(p=>p.name)});
       if (pages.length === 0) {
-        showError(msg("errorNoPages"));
+        diagnostic("error","هیچ صفحه‌ای از فایل استخراج نشد");\n        showError(msg("errorNoPages"));
         setLoading(false);
         return;
       }
 
       // Render before replacing the last successfully opened document.
-      const firstPage = candidate.renderPage(0);
+      diagnostic("info","شروع رندر صفحه اول");\n      const firstPage = candidate.renderPage(0);\n      diagnostic("info","رندر صفحه اول تمام شد",{svgCharacters:firstPage?.length});
       converter = candidate;
       svgContainer.innerHTML = firstPage;
       fileTitle.textContent = filename || "Visio Viewer";
