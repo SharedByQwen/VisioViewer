@@ -2,17 +2,21 @@
 
 A browser-based, local Microsoft Visio `.vsdx` viewer.
 
-## Run
+## Fastest way to use (no installation)
 
-- **GitHub Pages:** open the repository's published Pages site, if enabled.
-- **Offline/local:** download the repository (or at least `index.html`, `viewer.css`, `viewer.js`, `libvisio.js`, and `jszip.min.js`) into the same folder, then open `index.html` in Chrome or Edge.
+1. Open [VisioViewer-Standalone.html](VisioViewer-Standalone.html).
+2. Click **Download raw file** in GitHub.
+3. Open the downloaded HTML file in Chrome or Edge.
+4. Choose a `.vsdx` file.
 
-Choose a `.vsdx` file using the file button or drag it into the page. No Visio, Office, Python, Node.js, server, or external CDN is required. The document is parsed locally in the browser and is not uploaded.
+The standalone HTML embeds the converter and all dependencies. It works offline after download; no Visio, Office, Python, Node.js, server, extension, or CDN is needed. The VSDX is parsed locally and is not uploaded.
 
-## Rendering
+## Project files
 
-The viewer now uses a full-featured JavaScript VSDX-to-SVG converter derived from [yeager/visio-viewer-extension](https://github.com/yeager/visio-viewer-extension), rather than the earlier hand-written basic shape renderer.
+- `index.html` — regular viewer using local companion assets.
+- `VisioViewer-Standalone.html` — single-file offline version.
+- `libvisio.js` — full-featured VSDX-to-SVG converter.
+- `jszip.min.js` — bundled ZIP reader.
+- `viewer.js`, `viewer.css` — viewer interface and styling.
 
-Supports multi-page documents, grouped shapes, masters, connectors and arrows, geometry, themes, fills, line styles, shadows, embedded images, and formatted text.
-
-See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled library licenses.
+The converter is derived from [yeager/visio-viewer-extension](https://github.com/yeager/visio-viewer-extension). See [third-party notices](THIRD_PARTY_NOTICES.md) for licenses.
